@@ -1,4 +1,7 @@
-// predicted.gg race bot — paper trading, dependency-free Node 22.
+// Drift Gate Equities — predicted.gg race bot (make.fun predicted-stocks-race-01).
+// Paper trading only, dependency-free Node 22. US equities universe SPY/QQQ/AAPL/NVDA,
+// EMA trend filter, max 30% of equity deployed, flattens before the race deadline.
+// Every order is tagged mf1.<COMMIT8>.<n> so fills bind to the submitted commit.
 // Env: PREDICTED_API_KEY (never commit), RACE=crypto|stocks, COMMIT8 (first 8 hex of submitted commit SHA), DEADLINE_UTC (ISO), HANDLE
 import fs from 'node:fs';
 const API='https://api.predicted.gg';
@@ -14,10 +17,8 @@ async function api(path,opts={}){const r=await fetch(API+path,{...opts,headers:{
  const t=await r.text();let j;try{j=JSON.parse(t)}catch{j={raw:t}}
  if(!r.ok)throw new Error(`${path} ${r.status} ${t.slice(0,200)}`);return j}
 async function quote(sym){
- if(RACE==='crypto'){const m={'BTC-USD':'BTCUSDT','ETH-USD':'ETHUSDT','SOL-USD':'SOLUSDT'};
-  const r=await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${m[sym]}`);const j=await r.json();return +j.price}
- const s=sym.toLowerCase()+'.us';const r=await fetch(`https://stooq.com/q/l/?s=${s}&f=sd2t2ohlcv&h&e=csv`);
- const lines=(await r.text()).trim().split('\n');return +lines[1].split(',')[6]}
+ const r=await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}?interval=1m&range=1d`,{headers:{'User-Agent':'Mozilla/5.0'}});
+ const j=await r.json();return +j.chart.result[0].meta.regularMarketPrice}
 const UNIVERSE=RACE==='crypto'?['BTC-USD','ETH-USD','SOL-USD']:['SPY','QQQ','AAPL','NVDA'];
 const MAX_DEPLOY=RACE==='crypto'?0.20:0.30; // fraction of equity; MPPM gamma=10 punishes variance hard
 async function order(sym,side,qty){st.n++;const id=`mf1.${COMMIT8}.${st.n}`;save();
@@ -27,7 +28,7 @@ async function order(sym,side,qty){st.n++;const id=`mf1.${COMMIT8}.${st.n}`;save
 function ema(arr,p){const k=2/(p+1);return arr.reduce((a,v,i)=>i?a+(v-a)*k:v,0)}
 async function tick(){
  const acct=await api('/v1/account');const equity=+(acct.equity||acct.cash||100000);
- const pos=await api('/v1/positions');const positions=pos.positions||pos||[];
+ const pos=await api('/v1/positions');const positions=pos.items||pos.positions||(Array.isArray(pos)?pos:[]);
  const held={};for(const p of positions)held[p.symbol]=+(p.qty||0);
  const minsLeft=(DEADLINE-Date.now())/60000;
  for(const sym of UNIVERSE){
